@@ -38,3 +38,12 @@ command line tools.
 
 Ledge is an independent project. It is not affiliated with, endorsed by or sponsored by Apple, Garmin or any other
 company. Product names are used only to describe compatibility and belong to their owners.
+
+## Download
+
+Grab `Ledge-0.1.0-macos-arm64.zip` from the Releases page (Apple silicon, macOS 14+). The app is ad-hoc signed, not
+notarized, so after unzipping run `xattr -dr com.apple.quarantine Ledge.app` once, or right-click it and choose Open.
+
+## License
+
+MIT, see [LICENSE](LICENSE). It is compatible with OpenVA (MIT) and the other open-source pieces Ledge talks to.
