@@ -44,7 +44,8 @@ final class NotchController {
         let host = FirstClickHostingView(rootView: NotchRootView(model: model, media: model.media, power: model.power,
                                                                   assistant: model.assistant, system: model.system,
                                                                   focus: model.focus, privacy: model.privacy,
-                                                                  transfers: model.transfers))
+                                                                  transfers: model.transfers, cloud: model.cloud,
+                                                                  store: model.store))
         host.sizingOptions = []
         panel.contentView = host
         model.setPreview = { [weak self] preview in
@@ -64,7 +65,8 @@ final class NotchController {
             guard let self, locked else { return }
             // Shut the full panel, which also stops the camera if the mirror was open.
             self.model.preview = nil
-            self.model.tab = .home
+            self.model.showsBrief = false
+            self.model.sectionID = nil
             if self.model.isOpen { self.close() }
             self.panel.ignoresMouseEvents = true
         }
@@ -172,7 +174,7 @@ final class NotchController {
 
         if !model.isOpen {
             if draggingFile && activeRect.insetBy(dx: -40, dy: -30).contains(mouse) {
-                model.tab = .shelf
+                model.show(.shelf, .nextcloud)
                 open()
             } else if inside && !mouseDown && UserDefaults.standard.bool(forKey: SettingsKey.openOnHover) {
                 let start = hoverStart ?? Date()
@@ -230,7 +232,7 @@ final class NotchController {
     private var briefUntil: Date?
 
     func showBrief() {
-        model.tab = .brief
+        model.showsBrief = true
         briefUntil = Date().addingTimeInterval(15)
         openPinned()
     }
@@ -257,7 +259,7 @@ final class NotchController {
         }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { model.isOpen = false }
         briefUntil = nil
-        if model.tab == .brief { model.tab = .home }
+        model.showsBrief = false
     }
 
     // MARK: Development snapshots
@@ -285,9 +287,10 @@ final class NotchController {
         steps.append(("alert", { [model] in model.system.show(.alert(symbol: "heart.fill", title: "High heart rate", detail: "128 bpm"), for: 4) }))
         steps.append(("charging", { [model] in model.system.show(.charging(level: 64), for: 1.9) }))
         steps.append(("focusring", { [model] in model.system.show(.brightness(level: 0), for: 0.1); model.focus.start() }))
-        for tab in [NotchTab.home, .focus, .brief] {
-            steps.append((tab.rawValue, { [model] in model.tab = tab; model.isOpen = true }))
+        for (i, section) in model.store.sections.enumerated() {
+            steps.append(("section\(i)", { [model] in model.select(section); model.isOpen = true }))
         }
+        steps.append(("brief", { [model] in model.showsBrief = true; model.isOpen = true }))
         func run(_ index: Int) {
             guard index < steps.count else { return NSApp.terminate(nil) }
             steps[index].1()

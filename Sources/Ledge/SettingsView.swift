@@ -2,6 +2,26 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
+    let store: SectionStore
+    var showBrief: () -> Void = {}
+    var swipeShape: () -> Void = {}
+    var preview: (NotchPreview?) -> Void = { _ in }
+    @State var tab = 0
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettings(showBrief: showBrief, swipeShape: swipeShape, preview: preview)
+                .tabItem { Label("General", systemImage: "gearshape") }.tag(0)
+            SectionSettings(store: store)
+                .tabItem { Label("Sections", systemImage: "square.grid.2x2") }.tag(1)
+            NextcloudSettings()
+                .tabItem { Label("Nextcloud", systemImage: "cloud") }.tag(2)
+        }
+        .frame(width: 480, height: 720)
+    }
+}
+
+private struct GeneralSettings: View {
     var showBrief: () -> Void = {}
     var swipeShape: () -> Void = {}
     @AppStorage(SettingsKey.swipeShape) private var swipeMode = false
@@ -100,7 +120,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 760)
     }
 }
 

@@ -1,8 +1,14 @@
 # Ledge
 
+<img src="assets/icon.png" width="128" alt="Ledge icon">
+
 A **notch extension** for macOS: a small panel that grows out of the notch (or floats under the menu bar on Macs
 without one) and puts the things you reach for most one hover away.
 
+- **Your own sections:** add, reorder and rename them, pick an SF Symbol for each, and fill them with widgets,
+  including your own app launchers, Shortcut buttons and results, links, notes and clocks
+- **Nextcloud drop:** drag files in and they upload to the server folder you chose, or copy into a synced folder.
+  The app password is kept in your Keychain
 - **Home:** what's playing from any app or browser, with controls, plus calendar events
 - **Assistant:** type or speak to OpenVA (optional, needs its Ledge bridge) and see replies and timers
 - **Watch:** heart rate, steps and battery from a Garmin watch via Instinct Companion (optional)
@@ -41,7 +47,7 @@ company. Product names are used only to describe compatibility and belong to the
 
 ## Download
 
-Grab `Ledge-0.1.0-macos-arm64.zip` from the Releases page (Apple silicon, macOS 14+). The app is ad-hoc signed, not
+Grab `Ledge-0.2.0-macos-arm64.zip` from the Releases page (Apple silicon, macOS 14+). The app is ad-hoc signed, not
 notarized, so after unzipping run `xattr -dr com.apple.quarantine Ledge.app` once, or right-click it and choose Open.
 
 ## License

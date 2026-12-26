@@ -45,6 +45,8 @@ struct NotchRootView: View {
     @ObservedObject var focus: FocusService
     @ObservedObject var privacy: PrivacyMonitor
     @ObservedObject var transfers: TransferMonitor
+    @ObservedObject var cloud: CloudStore
+    @ObservedObject var store: SectionStore
     // Read through the model; declared here so that changing them redraws the view.
     @AppStorage(SettingsKey.liveActivity) private var liveActivity = true
     @AppStorage(SettingsKey.detached) private var detached = false
@@ -91,14 +93,15 @@ struct NotchRootView: View {
     }
 
     private var ambient: (Color, Color) {
-        switch model.tab {
-        case .home: media.track == nil ? (Theme.violet, Theme.cyan) : (media.accent, media.accent)
-        case .assistant: (Theme.pink, Theme.cyan)
-        case .watch: (Theme.pink, Theme.violet)
-        case .focus: focus.phase == .rest ? (Theme.cyan, Theme.cyan) : (Theme.pink, Theme.violet)
-        case .brief: (Color.orange, Theme.pink)
-        case .shelf: (Theme.cyan, Theme.violet)
-        case .mirror: (Theme.violet, Theme.pink)
+        if model.showsBrief { return (Color.orange, Theme.pink) }
+        switch model.section.widgets.first?.kind {
+        case .nowPlaying where media.track != nil: return (media.accent, media.accent)
+        case .assistant: return (Theme.pink, Theme.cyan)
+        case .watch: return (Theme.pink, Theme.violet)
+        case .focus: return focus.phase == .rest ? (Theme.cyan, Theme.cyan) : (Theme.pink, Theme.violet)
+        case .shelf, .nextcloud: return (Theme.cyan, Theme.violet)
+        case .mirror: return (Theme.violet, Theme.pink)
+        default: return (Theme.violet, Theme.cyan)
         }
     }
 
@@ -108,7 +111,7 @@ struct NotchRootView: View {
             shape.fill(.black)
             if model.isOpen {
                 Ambient(primary: ambient.0, secondary: ambient.1)
-                    .animation(.easeInOut(duration: 0.5), value: model.tab)
+                    .animation(.easeInOut(duration: 0.5), value: model.sectionID)
                     .transition(.opacity)
                 panelContent
                     .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
@@ -135,10 +138,7 @@ struct NotchRootView: View {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { model.isOpen = true }
             model.calendar.refresh()
         }
-        .onDrop(of: [.fileURL], isTargeted: $model.isDropTargeted) { providers in
-            model.tab = .shelf
-            return model.shelf.add(providers: providers)
-        }
+        .onDrop(of: [.fileURL], isTargeted: $model.isDropTargeted) { model.drop($0) }
         .overlay(alignment: .topTrailing) { bubble }
         .animation(.spring(response: 0.4, dampingFraction: 0.75), value: activity)
         .animation(.spring(response: 0.45, dampingFraction: 0.68), value: model.bubble)
@@ -235,7 +235,7 @@ struct NotchRootView: View {
         } else {
             let (p, gap) = placementClearOfCamera()
             // What the header needs: the tabs, the gap for the camera, and the battery and settings buttons.
-            let compact = p.layout.width - 24 < 190 + gap + 125
+            let compact = p.layout.width - 24 < tabsWidth + gap + 137
             openContent(layout: p.layout, cameraGap: gap, compactHeader: compact)
                 .scaleEffect(p.scale)
                 .position(x: p.rect.midX, y: p.rect.midY)
@@ -248,7 +248,7 @@ struct NotchRootView: View {
         let p = crop.place(kind)
         guard !detached, model.hasNotch, p.rect.minY < model.notchSize.height else { return (p, 0) }
         let gap = model.notchSize.width / p.scale + 12
-        if 190 + gap + 30 + 24 <= p.layout.width { return (p, gap) }
+        if tabsWidth + gap + 42 + 24 <= p.layout.width { return (p, gap) }
         return (crop.place(kind, minTop: model.notchSize.height + 4), 0)
     }
 
@@ -256,22 +256,14 @@ struct NotchRootView: View {
         VStack(spacing: 10) {
             header(gap: cameraGap, compact: compactHeader)
             Group {
-                switch model.tab {
-                case .home:
-                    HStack(spacing: 14) {
-                        MediaView(media: media).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        CalendarView(service: model.calendar).frame(width: 196)
-                    }
-                case .assistant: AssistantView(assistant: assistant, isTyping: $model.isTyping)
-                case .watch: WatchView(watch: model.watch)
-                case .focus: FocusView(focus: focus)
-                case .brief: BriefView(watch: model.watch, calendar: model.calendar)
-                case .shelf: ShelfView(shelf: model.shelf, isDropTargeted: model.isDropTargeted)
-                case .mirror: MirrorView()
+                if model.showsBrief {
+                    BriefView(watch: model.watch, calendar: model.calendar)
+                } else {
+                    SectionView(section: model.section, model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(model.tab)
+            .id(model.showsBrief ? "brief" : model.section.id.uuidString)
             .transition(.opacity.combined(with: .offset(y: 8)))
         }
         .padding(.horizontal, layout == nil ? sidePadding : 12)
@@ -281,31 +273,39 @@ struct NotchRootView: View {
         .foregroundStyle(.white)
     }
 
+    /// Narrower tabs once there are many, and scrolling beyond what fits left of the camera.
+    private var tabWidth: CGFloat { store.sections.count > 6 ? 24 : 27 }
+    private var naturalTabsWidth: CGFloat { CGFloat(store.sections.count) * (tabWidth + 2) + 2 }
+    private var tabsWidth: CGFloat {
+        let limit: CGFloat = detached || !model.hasNotch ? 340 : (model.openSize.width - model.notchSize.width) / 2 - 36
+        return min(naturalTabsWidth, limit)
+    }
+
+    private func tabBar(gap: CGFloat) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(store.sections) { section in
+                        TabButton(section: section, selected: !model.showsBrief && model.section.id == section.id,
+                                  width: tabWidth, namespace: tabs, drop: model.drop) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { model.select(section) }
+                        }
+                        .id(section.id)
+                    }
+                }
+                .padding(2)
+            }
+            .frame(width: tabsWidth + 2)
+            .background(Capsule().fill(Theme.card))
+            .clipShape(Capsule())
+            .onChange(of: model.sectionID) { _, id in if let id { withAnimation { proxy.scrollTo(id) } } }
+            .onAppear { proxy.scrollTo(model.section.id) }
+        }
+    }
     /// Tabs sit left of the camera housing, status items right of it.
     private func header(gap: CGFloat, compact: Bool) -> some View {
         HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(NotchTab.buttons, id: \.self) { tab in
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { model.tab = tab }
-                    } label: {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(model.tab == tab ? Color.black : Theme.secondary)
-                            .frame(width: 27, height: 22)
-                            .background {
-                                if model.tab == tab {
-                                    Capsule().fill(.white).matchedGeometryEffect(id: "selection", in: tabs)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help(tab == .assistant ? "OpenVA" : tab.rawValue.capitalized)
-                }
-            }
-            .padding(2)
-            .background(Capsule().fill(Theme.card))
+            tabBar(gap: gap)
             Spacer(minLength: gap)
             if let level = power.level, !compact {
                 HStack(spacing: 4) {
@@ -324,5 +324,39 @@ struct NotchRootView: View {
             .help("Settings")
         }
         .frame(height: detached ? 30 : model.notchSize.height)
+    }
+}
+
+/// A section's button. Holding dragged files over it switches to that section, so they can be dropped there.
+private struct TabButton: View {
+    let section: PanelSection
+    let selected: Bool
+    let width: CGFloat
+    let namespace: Namespace.ID
+    let drop: ([NSItemProvider]) -> Bool
+    let action: () -> Void
+    @State private var dragOver = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: section.icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(selected ? Color.black : Theme.secondary)
+                .frame(width: width, height: 22)
+                .background {
+                    if selected { Capsule().fill(.white).matchedGeometryEffect(id: "selection", in: namespace) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(section.name)
+        .onDrop(of: [.fileURL], isTargeted: $dragOver) { providers in
+            action()
+            return drop(providers)
+        }
+        .onChange(of: dragOver) { _, over in
+            guard over else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { if dragOver { action() } }
+        }
     }
 }

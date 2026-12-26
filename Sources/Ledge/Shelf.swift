@@ -50,6 +50,7 @@ final class ShelfStore: ObservableObject {
 
 struct ShelfView: View {
     @ObservedObject var shelf: ShelfStore
+    let cloud: CloudStore
     let isDropTargeted: Bool
     @State private var hovered: URL?
     @Environment(\.cornerScale) private var cornerScale
@@ -82,6 +83,7 @@ struct ShelfView: View {
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isDropTargeted)
             VStack(spacing: 8) {
                 action("AirDrop", "dot.radiowaves.left.and.right", Theme.cyan, shelf.airDrop)
+                if cloud.isConfigured { action("Cloud", "cloud.fill", Theme.violet) { cloud.send(shelf.files) } }
                 action("Clear", "trash.fill", Theme.pink, shelf.clear)
             }
             .disabled(shelf.files.isEmpty)

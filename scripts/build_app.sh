@@ -15,9 +15,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key><string>local.ledge.app</string>
     <key>CFBundleName</key><string>Ledge</string>
     <key>CFBundleExecutable</key><string>Ledge</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Ledge shows your upcoming events.</string>
@@ -30,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 mkdir -p "$APP/Contents/Resources"
-cp Helper/nowplaying.pl "$APP/Contents/Resources/"
+cp Helper/nowplaying.pl assets/AppIcon.icns "$APP/Contents/Resources/"
 clang -dynamiclib -fobjc-arc -O2 -framework Foundation -arch arm64 -arch arm64e -arch x86_64 \
     Helper/nowplaying.m -o "$APP/Contents/Resources/nowplaying.dylib"
 codesign --force --sign - "$APP/Contents/Resources/nowplaying.dylib"

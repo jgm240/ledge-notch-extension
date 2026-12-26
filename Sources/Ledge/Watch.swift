@@ -130,7 +130,7 @@ struct WatchView: View {
 
     private var offline: some View {
         VStack(spacing: 8) {
-            Image(systemName: "applewatch.slash").font(.system(size: 24)).foregroundStyle(Theme.secondary)
+            Image(systemName: "heart.slash").font(.system(size: 24)).foregroundStyle(Theme.secondary)
             Text("Watch not connected").font(Theme.font(13, .semibold))
             Button("Open Instinct Companion") { watch.perform("open") }.buttonStyle(ChipButtonStyle(tint: Theme.cyan))
         }

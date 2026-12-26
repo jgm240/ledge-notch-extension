@@ -1,23 +1,5 @@
 import SwiftUI
 
-enum NotchTab: String, CaseIterable {
-    case home, assistant, watch, focus, shelf, mirror
-    /// Shown by the morning brief; it has no button of its own.
-    case brief
-    static let buttons = allCases.filter { $0 != .brief }
-    var symbol: String {
-        switch self {
-        case .home: "house.fill"
-        case .assistant: "waveform"
-        case .watch: "heart.fill"
-        case .focus: "target"
-        case .brief: "sun.horizon.fill"
-        case .shelf: "tray.full.fill"
-        case .mirror: "web.camera.fill"
-        }
-    }
-}
-
 enum SettingsKey {
     static let openOnHover = "openOnHover"
     static let hoverDelay = "hoverDelay"
@@ -52,7 +34,7 @@ enum SettingsKey {
             closedCornerRadius: Corner.closedStandard,
             detached: false, split: true, levelPopups: true, headphonePopups: true,
             transfers: true, privacyDot: true, showOpenVAMic: false, watchAlerts: true, heartLimit: 120,
-            morningBrief: true, focusMinutes: 25, breakMinutes: 5, lockScreen: true, swipeShape: false,
+            morningBrief: true, "cloudFolder": "Ledge", focusMinutes: 25, breakMinutes: 5, lockScreen: true, swipeShape: false,
         ])
     }
 }
@@ -69,7 +51,9 @@ final class NotchModel: ObservableObject {
     @Published var isOpen = false
     /// While the screen is locked the full panel stays shut; see LockScreen.swift.
     var isLocked = false
-    @Published var tab: NotchTab = .home
+    /// The open section; nil means the first one.
+    @Published var sectionID: UUID?
+    @Published var showsBrief = false
     @Published var isDropTargeted = false
     /// Size of the physical (or simulated) notch.
     @Published var notchSize = CGSize(width: 185, height: 32)
@@ -90,6 +74,8 @@ final class NotchModel: ObservableObject {
     let focus = FocusService()
     let privacy = PrivacyMonitor()
     let transfers = TransferMonitor()
+    let cloud = CloudStore()
+    let store = SectionStore()
     var openSettings: () -> Void = {}
     var showBrief: () -> Void = {}
     private var pausedForBreak = false
@@ -104,6 +90,10 @@ final class NotchModel: ObservableObject {
             self?.system.show(.alert(symbol: symbol, title: title, detail: detail), for: 8)
         }
         focus.onPhase = { [weak self] phase in self?.focusChanged(to: phase) }
+        cloud.onDone = { [weak self] name in self?.system.show(.done(name: name), for: 3) }
+        cloud.onError = { [weak self] problem in
+            self?.system.show(.alert(symbol: "exclamationmark.triangle.fill", title: "Not sent", detail: problem), for: 6)
+        }
     }
 
     private func focusChanged(to phase: FocusService.Phase) {
@@ -116,6 +106,35 @@ final class NotchModel: ObservableObject {
             if pausedForBreak && !playing { media.playPause() }
             pausedForBreak = false
         }
+    }
+
+    var section: PanelSection {
+        store.sections.first { $0.id == sectionID } ?? store.sections.first ?? PanelSection.defaults[0]
+    }
+
+    func select(_ section: PanelSection) {
+        showsBrief = false
+        sectionID = section.id
+    }
+
+    /// Opens the first section holding one of these widgets. A section already showing one stays.
+    func show(_ kinds: WidgetKind...) {
+        showsBrief = false
+        if kinds.contains(where: section.contains) { return }
+        for kind in kinds {
+            if let match = store.sections.first(where: { $0.contains(kind) }) { sectionID = match.id; return }
+        }
+    }
+
+    /// Files dropped on the panel go to Nextcloud if that's what is showing, and otherwise to the shelf.
+    func drop(_ providers: [NSItemProvider]) -> Bool {
+        if !showsBrief && section.contains(.nextcloud) && !section.contains(.shelf) { return cloud.add(providers: providers) }
+        if !store.sections.contains(where: { $0.contains(.shelf) }) && store.sections.contains(where: { $0.contains(.nextcloud) }) {
+            show(.nextcloud)
+            return cloud.add(providers: providers)
+        }
+        show(.shelf)
+        return shelf.add(providers: providers)
     }
 
     static let bubbleGap: CGFloat = 7
@@ -148,7 +167,9 @@ final class NotchModel: ObservableObject {
         if let timer = assistant.timers.first { list.append(.timer(timer.end)) }
         if media.track?.isPlaying == true { list.append(.music) }
         // After music, so that while something plays the progress ring sits in the split bubble.
-        if let transfer = transfers.current, UserDefaults.standard.bool(forKey: SettingsKey.transfers) {
+        if let upload = cloud.current {
+            list.append(.transfer(upload))
+        } else if let transfer = transfers.current, UserDefaults.standard.bool(forKey: SettingsKey.transfers) {
             list.append(.transfer(transfer))
         }
         // On its own only when nothing else is showing; otherwise it is a dot on the pill.

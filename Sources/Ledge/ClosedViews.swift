@@ -17,7 +17,7 @@ struct ActivityParts {
         case .notice(.brightness): Image(systemName: "sun.max.fill").foregroundStyle(.yellow)
         case .notice(.headphones(let name, _)):
             HStack(spacing: 5) {
-                Image(systemName: name.contains("AirPods") ? "airpodspro" : "headphones")
+                Image(systemName: "headphones")
                 Text(name).font(Theme.font(11, .semibold)).lineLimit(1)
             }
         case .assistant:

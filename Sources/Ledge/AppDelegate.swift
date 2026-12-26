@@ -11,12 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidResignActive(_ notification: Notification) { model.setPreview(nil) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
         // Development aid: lets a snapshot run use a crop without saving it to the real settings.
         if let crops = ProcessInfo.processInfo.environment["LEDGE_CROPS"] {
             var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
             arguments[SettingsKey.crops] = crops
             UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
         }
+        #endif
         model.openSettings = { [weak self] in self?.showSettings() }
         notch = NotchController(model: model)
         swipe = SwipeShapeController(model: model)
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Ledge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
 
+        #if DEBUG
         // Development aid: render each state to PNG files, then quit.
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > i + 1 {
             notch.snapshot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
@@ -86,9 +89,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
             }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--cloud-send"), CommandLine.arguments.count > i + 1 {
+            // Sends one file the way a drop does, reports the outcome and quits.
+            model.cloud.onDone = { print("sent", $0); exit(0) }
+            model.cloud.onError = { print("error:", $0); exit(1) }
+            model.cloud.send([URL(fileURLWithPath: CommandLine.arguments[i + 1])])
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--lock-preview"), CommandLine.arguments.count > i + 1 {
             notch.previewLockScreen(seconds: 6, render: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
         }
+        #endif
+    }
+
+    private static var debugSettingsTab: Int {
+        #if DEBUG
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--settings-tab"), args.count > i + 1 { return Int(args[i + 1]) ?? 0 }
+        #endif
+        return 0
     }
 
     @objc private func openNotch() { notch.openPinned() }
@@ -97,9 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showSettings() {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(
-                rootView: SettingsView(showBrief: { [weak self] in self?.model.showBrief() },
+                rootView: SettingsView(store: model.store, showBrief: { [weak self] in self?.model.showBrief() },
                                        swipeShape: { [weak self] in self?.swipe.arm() },
-                                       preview: { [weak self] on in self?.model.setPreview(on) })))
+                                       preview: { [weak self] on in self?.model.setPreview(on) },
+                                       tab: Self.debugSettingsTab)))
             window.title = "Ledge Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
